@@ -168,7 +168,7 @@ func _build_arena() -> void:
 		_add_visual_box(self, Vector3(0.12, 0.025, 0.42), point, mat_white, Vector3(0.0, angle, 0.0))
 
 	for side in [-1.0, 1.0]:
-		var z := side * 19.0
+		var z: float = float(side) * 19.0
 		_add_visual_box(self, Vector3(13.0, 0.035, 0.14), Vector3(-11.5, 0.04, z), mat_white)
 		_add_visual_box(self, Vector3(13.0, 0.035, 0.14), Vector3(11.5, 0.04, z), mat_white)
 		_add_visual_box(self, Vector3(0.14, 0.035, 9.0), Vector3(-5.0, 0.04, side * 23.5), mat_white)
@@ -196,7 +196,7 @@ func _build_arena() -> void:
 		for row in range(6):
 			for seat in range(26):
 				var z_pos := -24.0 + float(seat) * 1.9
-				var x_pos := side * (21.0 + float(row) * 0.88)
+				var x_pos: float = float(side) * (21.0 + float(row) * 0.88)
 				var y_pos := 5.0 + float(row) * 0.58
 				_add_visual_box(self, Vector3(1.72, 0.5, 0.72), Vector3(x_pos, y_pos, z_pos), seat_mats[(row + seat) % seat_mats.size()])
 		for column in [-1.0, 1.0]:

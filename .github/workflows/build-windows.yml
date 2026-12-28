@@ -27,34 +27,52 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
-          & $env:GODOT --headless --editor --path $env:GITHUB_WORKSPACE --quit
-          if ($LASTEXITCODE -ne 0) { throw "Godot project validation failed with exit code $LASTEXITCODE." }
+          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64.exe"
+          if (-not (Test-Path -LiteralPath $godotExe -PathType Leaf)) {
+            Write-Host "Godot installation directory:"
+            Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE "godot") -Force | Format-Table FullName, Length
+            throw "Godot executable not found at $godotExe."
+          }
+
+          Write-Host "Using Godot executable: $godotExe"
+          & $godotExe --version
+          $versionExitCode = $LASTEXITCODE
+          if ($null -eq $versionExitCode -or $versionExitCode -ne 0) {
+            throw "Godot version check failed. Exit code: $versionExitCode"
+          }
+
+          & $godotExe --headless --editor --path $env:GITHUB_WORKSPACE --quit
+          $validationExitCode = $LASTEXITCODE
+          if ($null -eq $validationExitCode -or $validationExitCode -ne 0) {
+            throw "Godot project validation failed. Exit code: $validationExitCode"
+          }
 
       - name: Export Windows executable
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64.exe"
           $buildDir = Join-Path $env:GITHUB_WORKSPACE "build"
           $exePath = Join-Path $buildDir "NEON_STRIKE.exe"
           New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
-          & $env:GODOT --headless --path $env:GITHUB_WORKSPACE --export-release "Windows Desktop" $exePath
+          if (-not (Test-Path -LiteralPath $godotExe -PathType Leaf)) {
+            throw "Godot executable not found at $godotExe."
+          }
+
+          & $godotExe --headless --path $env:GITHUB_WORKSPACE --export-release "Windows Desktop" $exePath
           $exportExitCode = $LASTEXITCODE
-          if ($exportExitCode -ne 0) {
-            throw "Godot Windows export failed with exit code $exportExitCode."
+          if ($null -eq $exportExitCode -or $exportExitCode -ne 0) {
+            throw "Godot Windows export failed. Exit code: $exportExitCode"
           }
 
           if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
             Write-Host "Expected executable was not found. Build directory contents:"
-            if (Test-Path -LiteralPath $buildDir) {
-              Get-ChildItem -LiteralPath $buildDir -Force | Format-Table FullName, Length
-            }
+            Get-ChildItem -LiteralPath $buildDir -Force | Format-Table FullName, Length
             Write-Host "Searching workspace for any exported executable:"
             Get-ChildItem -LiteralPath $env:GITHUB_WORKSPACE -Recurse -File -Filter "*.exe" |
               Select-Object -ExpandProperty FullName
-            throw "Godot returned success but did not create build/NEON_STRIKE.exe."
+            throw "Godot export did not create build/NEON_STRIKE.exe."
           }
 
           Get-Item -LiteralPath $exePath | Select-Object FullName, Length
@@ -63,12 +81,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
           $exePath = Join-Path $env:GITHUB_WORKSPACE "build\NEON_STRIKE.exe"
           $zipPath = Join-Path $env:GITHUB_WORKSPACE "build\NEON_STRIKE_Windows.zip"
 
           if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
-            Write-Host "Current directory: $PWD"
             Write-Host "Build directory contents:"
             Get-ChildItem -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "build") -Force |
               Format-Table FullName, Length

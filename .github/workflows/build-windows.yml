@@ -27,7 +27,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64_console.exe"
+          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64.exe"
           $logDir = Join-Path $env:RUNNER_TEMP "godot-validation"
           New-Item -ItemType Directory -Force -Path $logDir | Out-Null
           $stdout = Join-Path $logDir "stdout.log"
@@ -36,10 +36,10 @@ jobs:
           if (-not (Test-Path -LiteralPath $godotExe -PathType Leaf)) {
             Write-Host "Godot installation directory:"
             Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE "godot") -Force | Format-Table FullName, Length
-            throw "Godot console executable not found at $godotExe."
+            throw "Godot executable not found at $godotExe."
           }
 
-          Write-Host "Using Godot console executable: $godotExe"
+          Write-Host "Using Godot executable: $godotExe"
           $versionProcess = Start-Process -FilePath $godotExe -ArgumentList "--version" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | ForEach-Object { Write-Host $_ } }
           if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | ForEach-Object { Write-Host $_ } }
@@ -72,7 +72,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64_console.exe"
+          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64.exe"
           $buildDir = Join-Path $env:GITHUB_WORKSPACE "build"
           $exePath = Join-Path $buildDir "NEON_STRIKE.exe"
           $logDir = Join-Path $env:RUNNER_TEMP "godot-export"
@@ -81,7 +81,7 @@ jobs:
           $stderr = Join-Path $logDir "stderr.log"
 
           if (-not (Test-Path -LiteralPath $godotExe -PathType Leaf)) {
-            throw "Godot console executable not found at $godotExe."
+            throw "Godot executable not found at $godotExe."
           }
 
           $exportArguments = '--headless --path "' + $env:GITHUB_WORKSPACE + '" --export-release "Windows Desktop" "' + $exePath + '"'

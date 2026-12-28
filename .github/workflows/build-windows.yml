@@ -26,22 +26,61 @@ jobs:
       - name: Validate project and scripts
         shell: pwsh
         run: |
-          godot --headless --editor --path . --quit
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ErrorActionPreference = "Stop"
+          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+          & $env:GODOT --headless --editor --path $env:GITHUB_WORKSPACE --quit
+          if ($LASTEXITCODE -ne 0) { throw "Godot project validation failed with exit code $LASTEXITCODE." }
 
       - name: Export Windows executable
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path build | Out-Null
-          godot --headless --path . --export-release "Windows Desktop" build/NEON_STRIKE.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "build/NEON_STRIKE.exe")) { throw "Windows executable was not created." }
+          $ErrorActionPreference = "Stop"
+          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+          $buildDir = Join-Path $env:GITHUB_WORKSPACE "build"
+          $exePath = Join-Path $buildDir "NEON_STRIKE.exe"
+          New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+
+          & $env:GODOT --headless --path $env:GITHUB_WORKSPACE --export-release "Windows Desktop" $exePath
+          $exportExitCode = $LASTEXITCODE
+          if ($exportExitCode -ne 0) {
+            throw "Godot Windows export failed with exit code $exportExitCode."
+          }
+
+          if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
+            Write-Host "Expected executable was not found. Build directory contents:"
+            if (Test-Path -LiteralPath $buildDir) {
+              Get-ChildItem -LiteralPath $buildDir -Force | Format-Table FullName, Length
+            }
+            Write-Host "Searching workspace for any exported executable:"
+            Get-ChildItem -LiteralPath $env:GITHUB_WORKSPACE -Recurse -File -Filter "*.exe" |
+              Select-Object -ExpandProperty FullName
+            throw "Godot returned success but did not create build/NEON_STRIKE.exe."
+          }
+
+          Get-Item -LiteralPath $exePath | Select-Object FullName, Length
 
       - name: Package executable
         shell: pwsh
         run: |
-          Compress-Archive -Path "build/NEON_STRIKE.exe" -DestinationPath "build/NEON_STRIKE_Windows.zip" -Force
-          Get-Item "build/NEON_STRIKE.exe", "build/NEON_STRIKE_Windows.zip" | Select-Object Name,Length
+          $ErrorActionPreference = "Stop"
+          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+          $exePath = Join-Path $env:GITHUB_WORKSPACE "build\NEON_STRIKE.exe"
+          $zipPath = Join-Path $env:GITHUB_WORKSPACE "build\NEON_STRIKE_Windows.zip"
+
+          if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
+            Write-Host "Current directory: $PWD"
+            Write-Host "Build directory contents:"
+            Get-ChildItem -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "build") -Force |
+              Format-Table FullName, Length
+            throw "Cannot package the Windows build because the executable file is missing."
+          }
+
+          Compress-Archive -LiteralPath $exePath -DestinationPath $zipPath -Force
+          if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
+            throw "ZIP packaging did not produce NEON_STRIKE_Windows.zip."
+          }
+
+          Get-Item -LiteralPath $exePath, $zipPath | Select-Object Name, Length
 
       - name: Upload Windows build artifact
         uses: actions/upload-artifact@v4

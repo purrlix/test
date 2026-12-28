@@ -27,43 +27,73 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64.exe"
+          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64_console.exe"
+          $logDir = Join-Path $env:RUNNER_TEMP "godot-validation"
+          New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+          $stdout = Join-Path $logDir "stdout.log"
+          $stderr = Join-Path $logDir "stderr.log"
+
           if (-not (Test-Path -LiteralPath $godotExe -PathType Leaf)) {
             Write-Host "Godot installation directory:"
             Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE "godot") -Force | Format-Table FullName, Length
-            throw "Godot executable not found at $godotExe."
+            throw "Godot console executable not found at $godotExe."
           }
 
-          Write-Host "Using Godot executable: $godotExe"
-          & $godotExe --version
-          $versionExitCode = $LASTEXITCODE
-          if ($null -eq $versionExitCode -or $versionExitCode -ne 0) {
-            throw "Godot version check failed. Exit code: $versionExitCode"
+          Write-Host "Using Godot console executable: $godotExe"
+          $versionProcess = Start-Process -FilePath $godotExe -ArgumentList "--version" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | ForEach-Object { Write-Host $_ } }
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | ForEach-Object { Write-Host $_ } }
+          if ($versionProcess.ExitCode -ne 0) {
+            throw "Godot version check failed. Process exit code: $($versionProcess.ExitCode)"
           }
 
-          & $godotExe --headless --editor --path $env:GITHUB_WORKSPACE --quit
-          $validationExitCode = $LASTEXITCODE
-          if ($null -eq $validationExitCode -or $validationExitCode -ne 0) {
-            throw "Godot project validation failed. Exit code: $validationExitCode"
+          $validationArguments = '--headless --editor --path "' + $env:GITHUB_WORKSPACE + '" --quit'
+          $validationProcess = Start-Process -FilePath $godotExe -ArgumentList $validationArguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+
+          Write-Host "===== Godot project validation stdout ====="
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | ForEach-Object { Write-Host $_ } }
+          Write-Host "===== Godot project validation stderr ====="
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | ForEach-Object { Write-Host $_ } }
+
+          if ($validationProcess.ExitCode -ne 0) {
+            throw "Godot project validation failed. Process exit code: $($validationProcess.ExitCode)"
+          }
+
+          $validationLogs = @()
+          if (Test-Path -LiteralPath $stdout) { $validationLogs += Get-Content -LiteralPath $stdout }
+          if (Test-Path -LiteralPath $stderr) { $validationLogs += Get-Content -LiteralPath $stderr }
+          $scriptErrors = $validationLogs | Select-String -Pattern "SCRIPT ERROR:|Parse Error:|Failed to load script" 
+          if ($scriptErrors) {
+            $scriptErrors | ForEach-Object { Write-Host $_.Line }
+            throw "Godot reported script parsing or loading errors during validation."
           }
 
       - name: Export Windows executable
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64.exe"
+          $godotExe = Join-Path $env:USERPROFILE "godot\Godot_v4.8-stable_win64_console.exe"
           $buildDir = Join-Path $env:GITHUB_WORKSPACE "build"
           $exePath = Join-Path $buildDir "NEON_STRIKE.exe"
-          New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+          $logDir = Join-Path $env:RUNNER_TEMP "godot-export"
+          New-Item -ItemType Directory -Force -Path $buildDir, $logDir | Out-Null
+          $stdout = Join-Path $logDir "stdout.log"
+          $stderr = Join-Path $logDir "stderr.log"
 
           if (-not (Test-Path -LiteralPath $godotExe -PathType Leaf)) {
-            throw "Godot executable not found at $godotExe."
+            throw "Godot console executable not found at $godotExe."
           }
 
-          & $godotExe --headless --path $env:GITHUB_WORKSPACE --export-release "Windows Desktop" $exePath
-          $exportExitCode = $LASTEXITCODE
-          if ($null -eq $exportExitCode -or $exportExitCode -ne 0) {
-            throw "Godot Windows export failed. Exit code: $exportExitCode"
+          $exportArguments = '--headless --path "' + $env:GITHUB_WORKSPACE + '" --export-release "Windows Desktop" "' + $exePath + '"'
+          $exportProcess = Start-Process -FilePath $godotExe -ArgumentList $exportArguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+
+          Write-Host "===== Godot export stdout ====="
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | ForEach-Object { Write-Host $_ } }
+          Write-Host "===== Godot export stderr ====="
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | ForEach-Object { Write-Host $_ } }
+
+          if ($exportProcess.ExitCode -ne 0) {
+            throw "Godot Windows export failed. Process exit code: $($exportProcess.ExitCode)"
           }
 
           if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {

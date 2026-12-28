@@ -1,0 +1,54 @@
+name: Build Windows Game
+
+on:
+  push:
+    branches: [main, neon-strike]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-build:
+    name: Export NEON STRIKE for Windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.8 and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Validate project and scripts
+        shell: pwsh
+        run: |
+          godot --headless --editor --path . --quit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Export Windows executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          godot --headless --path . --export-release "Windows Desktop" build/NEON_STRIKE.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path "build/NEON_STRIKE.exe")) { throw "Windows executable was not created." }
+
+      - name: Package executable
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build/NEON_STRIKE.exe" -DestinationPath "build/NEON_STRIKE_Windows.zip" -Force
+          Get-Item "build/NEON_STRIKE.exe", "build/NEON_STRIKE_Windows.zip" | Select-Object Name,Length
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEON_STRIKE-Windows-x64
+          path: |
+            build/NEON_STRIKE.exe
+            build/NEON_STRIKE_Windows.zip
+          if-no-files-found: error
+          retention-days: 14
